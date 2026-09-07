@@ -1,0 +1,20 @@
+FAN 1
+A = AA85BDD9
+Light       EC98067F
+Fan On      EC811FEE
+Speed +     EC900EFF
+Speed -     EC9016FE
+
+FAN 2
+A = CA1C8992
+Light       B418067F
+Fan On      B4011FEE
+Speed +     B4100EFF
+Speed -     B41016FE
+
+FAN 3
+A = B76E9B07
+Light       FE98067F
+Fan On      FE811FEE
+Speed +     FE900EFF
+Speed -     FE9016FE

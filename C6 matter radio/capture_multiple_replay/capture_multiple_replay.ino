@@ -49,6 +49,7 @@ volatile bool burstCaptured = false;
 bool hasPrintedCapture = false; // Prevents repeated printing in loop()
 
 struct KnownCommand;
+struct KnownRemote;
 
 void IRAM_ATTR handleGDO0Interrupt() {
   unsigned long now = micros();
@@ -547,10 +548,10 @@ void analyzeFieldBoundary() {
   for (size_t startBit = 0; startBit <= STAGE6_MAX_START; startBit++) {
     Serial.print(F("\nStart "));
     Serial.println(startBit);
-    Serial.print(F("  Remote 1 samples: invariant = "));
+    Serial.print(F("  Office Fan samples: invariant = "));
     Serial.println(windowIsInvariant(remote1Samples, REMOTE_SAMPLE_COUNT, startBit)
                      ? F("YES") : F("NO"));
-    Serial.print(F("  Remote 2 samples: invariant = "));
+    Serial.print(F("  Guest Fan samples: invariant = "));
     Serial.println(windowIsInvariant(remote2Samples, REMOTE_SAMPLE_COUNT, startBit)
                      ? F("YES") : F("NO"));
     Serial.print(F("  varies by button = "));
@@ -559,21 +560,21 @@ void analyzeFieldBoundary() {
     Serial.println(variesByButton ? F("YES") : F("NO"));
 
     if (startBit == 0 || startBit == 32) {
-      printWindowValue("  Remote 1 Light:          ", remote1Samples[0], startBit);
+      printWindowValue("  Office Fan Light:          ", remote1Samples[0], startBit);
       Serial.println();
-      printWindowValue("  Remote 1 Fan On:         ", remote1Samples[1], startBit);
+      printWindowValue("  Office Fan Fan On:         ", remote1Samples[1], startBit);
       Serial.println();
-      printWindowValue("  Remote 1 Speed Increase:  ", remote1Samples[2], startBit);
+      printWindowValue("  Office Fan Speed Increase:  ", remote1Samples[2], startBit);
       Serial.println();
-      printWindowValue("  Remote 1 Speed Decrease:  ", remote1Samples[3], startBit);
+      printWindowValue("  Office Fan Speed Decrease:  ", remote1Samples[3], startBit);
       Serial.println();
-      printWindowValue("  Remote 2 Light:          ", remote2Samples[0], startBit);
+      printWindowValue("  Guest Fan Light:          ", remote2Samples[0], startBit);
       Serial.println();
-      printWindowValue("  Remote 2 Fan On:         ", remote2Samples[1], startBit);
+      printWindowValue("  Guest Fan Fan On:         ", remote2Samples[1], startBit);
       Serial.println();
-      printWindowValue("  Remote 2 Speed Increase:  ", remote2Samples[2], startBit);
+      printWindowValue("  Guest Fan Speed Increase:  ", remote2Samples[2], startBit);
       Serial.println();
-      printWindowValue("  Remote 2 Speed Decrease:  ", remote2Samples[3], startBit);
+      printWindowValue("  Guest Fan Speed Decrease:  ", remote2Samples[3], startBit);
       Serial.println();
     }
   }
@@ -617,18 +618,76 @@ struct KnownCommand {
 };
 
 const KnownCommand KNOWN_REMOTE1_COMMANDS[] = {
-  {F("LIGHT"),          0xEC98067FUL, 1},
-  {F("FAN ON"),         0xEC811FEEUL, 0},
-  {F("SPEED INCREASE"), 0xEC900EFFUL, 0},
-  {F("SPEED DECREASE"), 0xEC9016FEUL, 1}
+  {F("Light"),          0xEC98067FUL, 1},
+  {F("Fan On"),         0xEC811FEEUL, 0},
+  {F("Speed +"),        0xEC900EFFUL, 0},
+  {F("Speed -"),        0xEC9016FEUL, 1}
 };
 
 const KnownCommand KNOWN_REMOTE2_COMMANDS[] = {
-  {F("LIGHT"),          0xB418067FUL, 1},
-  {F("FAN ON"),         0xB4011FEEUL, 0},
-  {F("SPEED INCREASE"), 0xB4100EFFUL, 0},
-  {F("SPEED DECREASE"), 0xB41016FEUL, 1}
+  {F("Light"),          0xB418067FUL, 1},
+  {F("Fan On"),         0xB4011FEEUL, 0},
+  {F("Speed +"),        0xB4100EFFUL, 0},
+  {F("Speed -"),        0xB41016FEUL, 1}
 };
+
+const KnownCommand KNOWN_REMOTE3_COMMANDS[] = {
+  {F("Light"),          0xFE98067FUL, 1},
+  {F("Fan On"),         0xFE811FEEUL, 0},
+  {F("Speed +"),        0xFE900EFFUL, 0},
+  {F("Speed -"),        0xFE9016FEUL, 1}
+};
+
+const KnownCommand KNOWN_REMOTE4_COMMANDS[] = {
+  {F("Light"),          0xF398067FUL, 1},
+  {F("Fan On"),         0xF3811FEEUL, 0},
+  {F("Speed +"),        0xF3900EFFUL, 0},
+  {F("Speed -"),        0xF39016FEUL, 1}
+};
+
+const KnownCommand KNOWN_REMOTE5_COMMANDS[] = {
+  {F("Light"),          0x1498067FUL, 1},
+  {F("Fan On"),         0x14811FEEUL, 0},
+  {F("Speed +"),        0x14900EFFUL, 0},
+  {F("Speed -"),        0x149016FEUL, 1}
+};
+
+struct KnownRemote {
+  uint32_t fieldA;
+  const __FlashStringHelper *name;
+  const KnownCommand *commands;
+  bool invertedTrailingBit;
+};
+
+const KnownRemote KNOWN_REMOTES[] = {
+  {0xAA85BDD9UL, F("Office Fan"), KNOWN_REMOTE1_COMMANDS, false},
+  {0xCA1C8992UL, F("Guest Fan"),  KNOWN_REMOTE2_COMMANDS, false},
+  {0xB76E9B07UL, F("Kids Fan"),   KNOWN_REMOTE3_COMMANDS, false},
+  {0x9683865CUL, F("Master Fan"), KNOWN_REMOTE4_COMMANDS, true},
+  {0xD7883803UL, F("Spare Fan"),  KNOWN_REMOTE5_COMMANDS, true}
+};
+
+constexpr size_t KNOWN_REMOTE_COUNT = sizeof(KNOWN_REMOTES) / sizeof(KNOWN_REMOTES[0]);
+constexpr size_t KNOWN_COMMAND_COUNT = 4;
+
+const KnownRemote *knownRemoteForFieldA(uint32_t fieldA) {
+  for (size_t remote = 0; remote < KNOWN_REMOTE_COUNT; remote++) {
+    if (KNOWN_REMOTES[remote].fieldA == fieldA) return &KNOWN_REMOTES[remote];
+  }
+  return nullptr;
+}
+
+const KnownCommand *knownCommandForFieldB(const KnownRemote &remote, uint32_t fieldB) {
+  for (size_t command = 0; command < KNOWN_COMMAND_COUNT; command++) {
+    if (remote.commands[command].fieldB == fieldB) return &remote.commands[command];
+  }
+  return nullptr;
+}
+
+const __FlashStringHelper *fanNameForFieldA(uint32_t fieldA) {
+  const KnownRemote *remote = knownRemoteForFieldA(fieldA);
+  return remote == nullptr ? F("UNKNOWN") : remote->name;
+}
 
 uint8_t countSetBits(uint32_t value);
 
@@ -636,6 +695,9 @@ uint32_t decodedFieldA = 0;
 uint32_t decodedFieldB = 0;
 bool decodedParity = false;
 bool decodedSignalValid = false;
+uint8_t expectedTrailingBit = 0;
+bool invertedTrailingConvention = false;
+const __FlashStringHelper *decodeFailureReason = F("UNKNOWN");
 const __FlashStringHelper *decodedRemoteLabel = F("UNKNOWN");
 const __FlashStringHelper *decodedCommandLabel = F("UNKNOWN");
 
@@ -644,24 +706,36 @@ bool decodeCapturedSignal() {
   constexpr size_t REQUIRED_INTERVAL_COUNT = DECODED_BIT_COUNT * 2 + 1;
   constexpr float MIN_CLASSIFICATION_RATIO = 1.35f;
 
+  decodeFailureReason = F("UNKNOWN");
   decodedSignalValid = false;
   decodedFieldA = 0;
   decodedFieldB = 0;
   decodedParity = false;
+  expectedTrailingBit = 0;
+  invertedTrailingConvention = false;
   decodedRemoteLabel = F("UNKNOWN");
   decodedCommandLabel = F("UNKNOWN");
 
-  if (capturedCount < REQUIRED_INTERVAL_COUNT) return false;
+  if (capturedCount < REQUIRED_INTERVAL_COUNT) {
+    decodeFailureReason = F("INSUFFICIENT_PULSES");
+    return false;
+  }
 
   for (size_t interval = 1; interval < REQUIRED_INTERVAL_COUNT; interval++) {
-    if (capturedStates[interval] == capturedStates[interval - 1]) return false;
+    if (capturedStates[interval] == capturedStates[interval - 1]) {
+      decodeFailureReason = F("NON_ALTERNATING_STATES");
+      return false;
+    }
   }
 
   float shortCenter;
   float longCenter;
   calculateTimingCenters(REQUIRED_INTERVAL_COUNT, shortCenter, longCenter);
   float centerSeparation = longCenter - shortCenter;
-  if (shortCenter <= 0.0f || centerSeparation <= shortCenter * 0.25f) return false;
+  if (shortCenter <= 0.0f || centerSeparation <= shortCenter * 0.25f) {
+    decodeFailureReason = F("INVALID_TIMING_CENTERS");
+    return false;
+  }
   float centerBoundary = (shortCenter + longCenter) / 2.0f;
 
   bool decodedBits[DECODED_BIT_COUNT] = {};
@@ -681,6 +755,7 @@ bool decodeCapturedSignal() {
     if (highIsShort == lowIsShort ||
         (highRatio > 1.0f / MIN_CLASSIFICATION_RATIO &&
          highRatio < MIN_CLASSIFICATION_RATIO)) {
+      decodeFailureReason = F("AMBIGUOUS_TIMING_PAIR");
       return false;
     }
     decodedBits[bitIndex] = highDuration > lowDuration;
@@ -694,50 +769,111 @@ bool decodeCapturedSignal() {
   }
   decodedParity = decodedBits[64];
 
-  if (decodedParity != ((countSetBits(decodedFieldB) % 2) != 0)) return false;
-
-  const KnownCommand *knownCommands = nullptr;
-  if (decodedFieldA == 0xAA85BDD9UL) {
-    decodedRemoteLabel = F("Remote 1");
-    knownCommands = KNOWN_REMOTE1_COMMANDS;
-  } else if (decodedFieldA == 0xCA1C8992UL) {
-    decodedRemoteLabel = F("Remote 2");
-    knownCommands = KNOWN_REMOTE2_COMMANDS;
+  const KnownRemote *remote = knownRemoteForFieldA(decodedFieldA);
+  if (remote == nullptr) {
+    decodeFailureReason = F("UNKNOWN_REMOTE");
+    return false;
   }
+  decodedRemoteLabel = remote->name;
+  invertedTrailingConvention = remote->invertedTrailingBit;
 
-  if (knownCommands != nullptr) {
-    for (size_t command = 0; command < 4; command++) {
-      if (decodedFieldB == knownCommands[command].fieldB &&
-          decodedParity == (knownCommands[command].trailingBit != 0)) {
-        decodedCommandLabel = knownCommands[command].name;
-        break;
-      }
-    }
+  const KnownCommand *command = knownCommandForFieldB(*remote, decodedFieldB);
+  if (command == nullptr) {
+    decodeFailureReason = F("UNKNOWN_COMMAND");
+    return false;
   }
+  expectedTrailingBit = command->trailingBit;
+  if (decodedParity != (expectedTrailingBit != 0)) {
+    decodeFailureReason = F("TRAILING_BIT_MISMATCH");
+    return false;
+  }
+  decodedCommandLabel = command->name;
 
   decodedSignalValid = true;
   return true;
 }
 
 void printDecodedSignal() {
+  constexpr size_t REQUIRED_INTERVAL_COUNT = 65 * 2 + 1;
   Serial.println(F("\n=============================================="));
   Serial.println(F("DECODED RF COMMAND"));
   Serial.println(F("=============================================="));
 
   if (!decodeCapturedSignal()) {
     Serial.println(F("\nINVALID RF SIGNAL"));
+    Serial.print(F("Reason: ")); Serial.println(decodeFailureReason);
+    Serial.println();
+    Serial.print(F("Captured intervals: ")); Serial.println(capturedCount);
+    Serial.print(F("Complete pairs: ")); Serial.println(capturedCount / 2);
+
+    unsigned long minimum = 0;
+    unsigned long maximum = 0;
+    if (capturedCount > 0) {
+      minimum = capturedDurations[0];
+      maximum = capturedDurations[0];
+      for (size_t interval = 1; interval < capturedCount; interval++) {
+        if (capturedDurations[interval] < minimum) minimum = capturedDurations[interval];
+        if (capturedDurations[interval] > maximum) maximum = capturedDurations[interval];
+      }
+    }
+    Serial.print(F("Min pulse: ")); Serial.print(minimum); Serial.println(F(" us"));
+    Serial.print(F("Max pulse: ")); Serial.print(maximum); Serial.println(F(" us"));
+
+    if (capturedCount / 2 >= 64) {
+      uint32_t candidateFieldA = 0;
+      uint32_t candidateFieldB = 0;
+      for (size_t bitIndex = 0; bitIndex < 64; bitIndex++) {
+        size_t firstInterval = bitIndex * 2;
+        size_t secondInterval = firstInterval + 1;
+        unsigned long highDuration = capturedStates[firstInterval]
+                                       ? capturedDurations[firstInterval]
+                                       : capturedDurations[secondInterval];
+        unsigned long lowDuration = capturedStates[firstInterval]
+                                      ? capturedDurations[secondInterval]
+                                      : capturedDurations[firstInterval];
+        bool bit = highDuration > lowDuration;
+        if (bitIndex < 32) candidateFieldA = (candidateFieldA << 1) | (bit ? 1UL : 0UL);
+        else candidateFieldB = (candidateFieldB << 1) | (bit ? 1UL : 0UL);
+      }
+      Serial.printf("\nCandidate Field A: 0x%08lX\n", (unsigned long) candidateFieldA);
+      Serial.printf("Candidate Field B: 0x%08lX\n", (unsigned long) candidateFieldB);
+    }
+    if (capturedCount >= REQUIRED_INTERVAL_COUNT) {
+      Serial.printf("\nCaptured trailing bit: %u\n", decodedParity ? 1U : 0U);
+      Serial.printf("Field A: 0x%08lX\n", (unsigned long) decodedFieldA);
+      Serial.printf("Field B: 0x%08lX\n", (unsigned long) decodedFieldB);
+      Serial.printf("Calculated Field B parity: %u\n",
+                    (unsigned int) ((countSetBits(decodedFieldB) % 2) != 0));
+      Serial.printf("Expected trailing bit: %u\n", expectedTrailingBit);
+    }
     Serial.println(F("=============================================="));
     return;
   }
 
   Serial.println();
-  Serial.print(F("Remote  : ")); Serial.println(decodedRemoteLabel);
-  Serial.print(F("Command : ")); Serial.println(decodedCommandLabel);
+  Serial.println(F("VALID RF SIGNAL"));
   Serial.println();
-  Serial.printf("Field A : 0x%08lX\n", (unsigned long) decodedFieldA);
-  Serial.printf("Field B : 0x%08lX\n", (unsigned long) decodedFieldB);
-  Serial.print(F("Parity  : ")); Serial.println(decodedParity ? 1 : 0);
-  Serial.println(F("Parity  : VALID"));
+  Serial.print(F("Fan:     ")); Serial.println(decodedRemoteLabel);
+  Serial.print(F("Command: ")); Serial.println(decodedCommandLabel);
+  Serial.println();
+  Serial.printf("Field A: 0x%08lX\n", (unsigned long) decodedFieldA);
+  Serial.printf("Field B: 0x%08lX\n", (unsigned long) decodedFieldB);
+  Serial.print(F("Captured trailing bit: ")); Serial.println(decodedParity ? 1 : 0);
+  Serial.print(F("Expected trailing bit: ")); Serial.println(expectedTrailingBit);
+  Serial.print(F("Calculated Field B parity: "));
+  Serial.println((countSetBits(decodedFieldB) % 2) != 0 ? 1 : 0);
+  Serial.print(F("Parity convention: "));
+  Serial.println(invertedTrailingConvention ? F("INVERTED") : F("NORMAL"));
+  Serial.print(F("Captured intervals: ")); Serial.println(capturedCount);
+  Serial.print(F("Complete pairs: ")); Serial.println(capturedCount / 2);
+  unsigned long minimum = capturedDurations[0];
+  unsigned long maximum = capturedDurations[0];
+  for (size_t interval = 1; interval < capturedCount; interval++) {
+    if (capturedDurations[interval] < minimum) minimum = capturedDurations[interval];
+    if (capturedDurations[interval] > maximum) maximum = capturedDurations[interval];
+  }
+  Serial.print(F("Min pulse: ")); Serial.print(minimum); Serial.println(F(" us"));
+  Serial.print(F("Max pulse: ")); Serial.print(maximum); Serial.println(F(" us"));
   Serial.println(F("\n=============================================="));
 }
 
@@ -829,28 +965,28 @@ void printButtonStructureAnalysis() {
   }
 
   Serial.println(F("\nBITS THAT DIFFER BETWEEN KNOWN BUTTONS"));
-  Serial.print(F("Remote 1 differing mask: "));
+  Serial.print(F("Office Fan differing mask: "));
   printHex32(remote1VaryingBits);
   Serial.print(F(" (bits "));
   printDifferingBits(remote1VaryingBits);
   Serial.println(F(")"));
-  Serial.print(F("Remote 1 common mask:    "));
+  Serial.print(F("Office Fan common mask:    "));
   printHex32(~remote1VaryingBits);
   Serial.print(F(" (bits "));
   printDifferingBits(~remote1VaryingBits);
   Serial.println(F(")"));
-  Serial.print(F("Remote 2 differing mask: "));
+  Serial.print(F("Guest Fan differing mask: "));
   printHex32(remote2VaryingBits);
   Serial.print(F(" (bits "));
   printDifferingBits(remote2VaryingBits);
   Serial.println(F(")"));
-  Serial.print(F("Remote 2 common mask:    "));
+  Serial.print(F("Guest Fan common mask:    "));
   printHex32(~remote2VaryingBits);
   Serial.print(F(" (bits "));
   printDifferingBits(~remote2VaryingBits);
   Serial.println(F(")"));
 
-  Serial.println(F("\nBUTTON DIFFERENCE ANALYSIS (REMOTE 1)"));
+  Serial.println(F("\nBUTTON DIFFERENCE ANALYSIS (OFFICE FAN)"));
   for (size_t first = 0; first < 4; first++) {
     for (size_t second = first + 1; second < 4; second++) {
       printButtonDifference(KNOWN_REMOTE1_COMMANDS[first],
@@ -858,7 +994,7 @@ void printButtonStructureAnalysis() {
     }
   }
 
-  Serial.println(F("\nBUTTON DIFFERENCE ANALYSIS (REMOTE 2)"));
+  Serial.println(F("\nBUTTON DIFFERENCE ANALYSIS (GUEST FAN)"));
   for (size_t first = 0; first < 4; first++) {
     for (size_t second = first + 1; second < 4; second++) {
       printButtonDifference(KNOWN_REMOTE2_COMMANDS[first],
@@ -876,11 +1012,9 @@ void analyzeKnownCommands() {
     return;
   }
 
-  bool remote1Match = fieldA == 0xAA85BDD9UL;
-  bool remote2Match = fieldA == 0xCA1C8992UL;
+  const KnownRemote *matchedRemote = knownRemoteForFieldA(fieldA);
   int matchedButton = -1;
-  const KnownCommand *matchedCommands = remote1Match ? KNOWN_REMOTE1_COMMANDS :
-                                          remote2Match ? KNOWN_REMOTE2_COMMANDS : nullptr;
+  const KnownCommand *matchedCommands = matchedRemote == nullptr ? nullptr : matchedRemote->commands;
   if (matchedCommands != nullptr) {
     for (size_t command = 0; command < 4; command++) {
       if (fieldB == matchedCommands[command].fieldB &&
@@ -899,18 +1033,23 @@ void analyzeKnownCommands() {
   Serial.print(F("Trailing:     ")); Serial.println(trailingBit);
 
   Serial.println(F("\nField A match:"));
-  Serial.print(F("    Remote 1: ")); Serial.println(remote1Match ? F("YES") : F("NO"));
-  Serial.print(F("    Remote 2: ")); Serial.println(remote2Match ? F("YES") : F("NO"));
+  for (size_t remote = 0; remote < KNOWN_REMOTE_COUNT; remote++) {
+    Serial.print(F("    ")); Serial.print(KNOWN_REMOTES[remote].name);
+    Serial.print(F(": "));
+    Serial.println(KNOWN_REMOTES[remote].fieldA == fieldA ? F("YES") : F("NO"));
+  }
   Serial.println(F("\nField B match:"));
   for (size_t command = 0; command < 4; command++) {
-    Serial.print(F("    ")); Serial.print(KNOWN_REMOTE1_COMMANDS[command].name);
+    Serial.print(F("    ")); Serial.print(matchedCommands == nullptr
+                                               ? F("UNKNOWN")
+                                               : matchedCommands[command].name);
     Serial.print(F(": "));
     bool matches = matchedCommands != nullptr &&
                    fieldB == matchedCommands[command].fieldB;
     Serial.println(matches ? F("YES") : F("NO"));
   }
-  Serial.println(F("\nDetected Remote:"));
-  Serial.println(remote1Match ? F("    Remote 1") : remote2Match ? F("    Remote 2") : F("    UNKNOWN"));
+  Serial.println(F("\nDetected Fan:"));
+  Serial.print(F("    ")); Serial.println(fanNameForFieldA(fieldA));
   Serial.println(F("Detected Button:"));
   if (matchedButton >= 0) {
     Serial.print(F("    ")); Serial.println(matchedCommands[matchedButton].name);
@@ -922,14 +1061,17 @@ void analyzeKnownCommands() {
   if (matchedButton < 0) {
     Serial.println(F("Closest/reference comparison (Field B XOR):"));
     for (size_t command = 0; command < 4; command++) {
-      Serial.print(F("    ")); Serial.print(KNOWN_REMOTE1_COMMANDS[command].name);
-      Serial.print(F(": ")); printHex32(fieldB ^ KNOWN_REMOTE1_COMMANDS[command].fieldB);
+      Serial.print(F("    ")); Serial.print(matchedCommands == nullptr
+                                                 ? F("UNKNOWN")
+                                                 : matchedCommands[command].name);
+      Serial.print(F(": ")); printHex32(fieldB ^
+                                           (matchedCommands == nullptr ? 0UL : matchedCommands[command].fieldB));
       Serial.println();
     }
   }
 
   Serial.println(F("\nFIELD B STRUCTURE TABLE"));
-  Serial.println(F("COMMAND          REMOTE 1       REMOTE 2"));
+  Serial.println(F("COMMAND          OFFICE FAN       GUEST FAN"));
   Serial.println(F("------------------------------------------------"));
   for (size_t command = 0; command < 4; command++) {
     Serial.print(KNOWN_REMOTE1_COMMANDS[command].name);
@@ -974,7 +1116,7 @@ void analyzeKnownCommands() {
       bool parity = (countSetBits(commands[command].fieldB) % 2) != 0;
       bool matches = parity == (commands[command].trailingBit != 0);
       allParityMatches &= matches;
-      Serial.print(remote == 0 ? F("Remote 1 ") : F("Remote 2 "));
+      Serial.print(remote == 0 ? F("Office Fan ") : F("Guest Fan "));
       Serial.print(commands[command].name);
       Serial.print(F(": popcount=")); Serial.print(countSetBits(commands[command].fieldB));
       Serial.print(F(" parity=")); Serial.print(parity ? 1 : 0);

@@ -1,7 +1,7 @@
 /**
  * ESP32-C6 433.92 MHz Fan Controller
  *
- * Transmits the eight experimentally verified fan commands using the CC1101
+ * Transmits the twenty experimentally verified fan commands using the CC1101
  * asynchronous OOK interface on GDO0.
  */
 
@@ -26,23 +26,59 @@ struct FanCommand {
   const char *name;
   uint32_t fieldA;
   uint32_t fieldB;
+  bool trailingBit;
 };
 
 const FanCommand FAN_1_COMMANDS[] = {
-  {"LIGHT",          0xAA85BDD9UL, 0xEC98067FUL},
-  {"FAN ON",         0xAA85BDD9UL, 0xEC811FEEUL},
-  {"SPEED INCREASE", 0xAA85BDD9UL, 0xEC900EFFUL},
-  {"SPEED DECREASE", 0xAA85BDD9UL, 0xEC9016FEUL}
+  {"Light",   0xAA85BDD9UL, 0xEC98067FUL, 1},
+  {"Fan On",  0xAA85BDD9UL, 0xEC811FEEUL, 0},
+  {"Speed +", 0xAA85BDD9UL, 0xEC900EFFUL, 0},
+  {"Speed -", 0xAA85BDD9UL, 0xEC9016FEUL, 1}
 };
 
 const FanCommand FAN_2_COMMANDS[] = {
-  {"LIGHT",          0xCA1C8992UL, 0xB418067FUL},
-  {"FAN ON",         0xCA1C8992UL, 0xB4011FEEUL},
-  {"SPEED INCREASE", 0xCA1C8992UL, 0xB4100EFFUL},
-  {"SPEED DECREASE", 0xCA1C8992UL, 0xB41016FEUL}
+  {"Light",   0xCA1C8992UL, 0xB418067FUL, 1},
+  {"Fan On",  0xCA1C8992UL, 0xB4011FEEUL, 0},
+  {"Speed +", 0xCA1C8992UL, 0xB4100EFFUL, 0},
+  {"Speed -", 0xCA1C8992UL, 0xB41016FEUL, 1}
 };
 
-constexpr size_t COMMAND_COUNT = sizeof(FAN_1_COMMANDS) / sizeof(FAN_1_COMMANDS[0]);
+const FanCommand FAN_3_COMMANDS[] = {
+  {"Light",   0xB76E9B07UL, 0xFE98067FUL, 1},
+  {"Fan On",  0xB76E9B07UL, 0xFE811FEEUL, 0},
+  {"Speed +", 0xB76E9B07UL, 0xFE900EFFUL, 0},
+  {"Speed -", 0xB76E9B07UL, 0xFE9016FEUL, 1}
+};
+
+const FanCommand FAN_4_COMMANDS[] = {
+  {"Light",   0x9683865CUL, 0xF398067FUL, 1},
+  {"Fan On",  0x9683865CUL, 0xF3811FEEUL, 0},
+  {"Speed +", 0x9683865CUL, 0xF3900EFFUL, 0},
+  {"Speed -", 0x9683865CUL, 0xF39016FEUL, 1}
+};
+
+const FanCommand FAN_5_COMMANDS[] = {
+  {"Light",   0xD7883803UL, 0x1498067FUL, 1},
+  {"Fan On",  0xD7883803UL, 0x14811FEEUL, 0},
+  {"Speed +", 0xD7883803UL, 0x14900EFFUL, 0},
+  {"Speed -", 0xD7883803UL, 0x149016FEUL, 1}
+};
+
+struct Fan {
+  const char *name;
+  const FanCommand *commands;
+  size_t commandCount;
+};
+
+const Fan FANS[] = {
+  {"Office Fan", FAN_1_COMMANDS, sizeof(FAN_1_COMMANDS) / sizeof(FAN_1_COMMANDS[0])},
+  {"Guest Fan",  FAN_2_COMMANDS, sizeof(FAN_2_COMMANDS) / sizeof(FAN_2_COMMANDS[0])},
+  {"Kids Fan",   FAN_3_COMMANDS, sizeof(FAN_3_COMMANDS) / sizeof(FAN_3_COMMANDS[0])},
+  {"Master Fan", FAN_4_COMMANDS, sizeof(FAN_4_COMMANDS) / sizeof(FAN_4_COMMANDS[0])},
+  {"Spare Fan",  FAN_5_COMMANDS, sizeof(FAN_5_COMMANDS) / sizeof(FAN_5_COMMANDS[0])}
+};
+
+constexpr size_t FAN_COUNT = sizeof(FANS) / sizeof(FANS[0]);
 bool packetBits[PACKET_BIT_COUNT];
 
 uint8_t countSetBits(uint32_t value) {
@@ -52,10 +88,6 @@ uint8_t countSetBits(uint32_t value) {
     value >>= 1;
   }
   return count;
-}
-
-bool calculateParity(uint32_t fieldB) {
-  return (countSetBits(fieldB) & 1U) != 0;
 }
 
 void appendField(uint32_t value, size_t &position) {
@@ -68,7 +100,7 @@ bool buildPacket(const FanCommand &command) {
   size_t position = 0;
   appendField(command.fieldA, position);
   appendField(command.fieldB, position);
-  packetBits[position] = calculateParity(command.fieldB);
+  packetBits[position] = command.trailingBit;
   return position + 1 == PACKET_BIT_COUNT;
 }
 
@@ -76,24 +108,24 @@ void printHex32(uint32_t value) {
   Serial.printf("0x%08lX", (unsigned long) value);
 }
 
-void printCommandTable(const char *fanName, const FanCommand commands[]) {
+void printCommandTable(const Fan &fan) {
   Serial.println();
-  Serial.println(fanName);
-  for (size_t commandIndex = 0; commandIndex < COMMAND_COUNT; commandIndex++) {
-    const FanCommand &command = commands[commandIndex];
-    bool parity = calculateParity(command.fieldB);
+  Serial.println(fan.name);
+  for (size_t commandIndex = 0; commandIndex < fan.commandCount; commandIndex++) {
+    const FanCommand &command = fan.commands[commandIndex];
     Serial.printf("  %-16s A=", command.name);
     printHex32(command.fieldA);
     Serial.print(F(" B="));
     printHex32(command.fieldB);
-    Serial.print(F(" P="));
-    Serial.println(parity ? 1 : 0);
+    Serial.print(F(" T="));
+    Serial.println(command.trailingBit ? 1 : 0);
   }
 }
 
 void printAllCommands() {
-  printCommandTable("Fan 1", FAN_1_COMMANDS);
-  printCommandTable("Fan 2", FAN_2_COMMANDS);
+  for (size_t fanIndex = 0; fanIndex < FAN_COUNT; fanIndex++) {
+    printCommandTable(FANS[fanIndex]);
+  }
   Serial.println();
 }
 
@@ -135,8 +167,7 @@ void transmitPacket() {
   }
 }
 
-void transmitCommand(const char *fanName, const FanCommand &command) {
-  bool parity = calculateParity(command.fieldB);
+void transmitCommand(const Fan &fan, const FanCommand &command) {
   if (!buildPacket(command)) {
     Serial.println(F("Packet construction failed; nothing transmitted."));
     return;
@@ -146,12 +177,13 @@ void transmitCommand(const char *fanName, const FanCommand &command) {
   Serial.println(F("TRANSMITTING"));
   Serial.println(F("=============================================="));
   Serial.println();
-  Serial.print(F("Fan     : ")); Serial.println(fanName);
-  Serial.print(F("Command : ")); Serial.println(command.name);
+  Serial.print(F("Fan: ")); Serial.println(fan.name);
+  Serial.print(F("Command: ")); Serial.println(command.name);
   Serial.println();
-  Serial.print(F("Field A : ")); printHex32(command.fieldA); Serial.println();
-  Serial.print(F("Field B : ")); printHex32(command.fieldB); Serial.println();
-  Serial.print(F("Parity  : ")); Serial.println(parity ? 1 : 0);
+  Serial.print(F("Field A: ")); printHex32(command.fieldA); Serial.println();
+  Serial.print(F("Field B: ")); printHex32(command.fieldB); Serial.println();
+  Serial.print(F("Trailing Bit: ")); Serial.println(command.trailingBit ? 1 : 0);
+  Serial.println(F("Transmitting..."));
   Serial.println();
   Serial.println(F("=============================================="));
 
@@ -183,7 +215,8 @@ int readFanChoice() {
     while (Serial.available() == 0) delay(1);
     String input = Serial.readStringUntil('\n');
     input.trim();
-    if (input == "1" || input == "2" || input == "9") return input[0] - '0';
+    if (input == "1" || input == "2" || input == "3" ||
+      input == "4" || input == "5") return input[0] - '0';
     Serial.println(F("Invalid selection. Try again:"));
   }
 }
@@ -209,29 +242,25 @@ void setup() {
 }
 
 void loop() {
-  Serial.println(F("1. Fan 1"));
-  Serial.println(F("2. Fan 2"));
-  Serial.println(F("9. Print command table"));
+  for (size_t fanIndex = 0; fanIndex < FAN_COUNT; fanIndex++) {
+    Serial.print(fanIndex + 1);
+    Serial.print(F(". "));
+    Serial.println(FANS[fanIndex].name);
+  }
   Serial.println();
 
-  int fanChoice = readFanChoice();
-  if (fanChoice == 9) {
-    printAllCommands();
-    return;
-  }
-
-  const char *fanName = fanChoice == 1 ? "Fan 1" : "Fan 2";
-  const FanCommand *commands = fanChoice == 1 ? FAN_1_COMMANDS : FAN_2_COMMANDS;
+  int fanChoice = readMenuChoice(F("Select fan:"), 1, FAN_COUNT);
+  const Fan &fan = FANS[fanChoice - 1];
 
   Serial.println();
   Serial.println(F("Select command:"));
   Serial.println();
   Serial.println(F("1. Light"));
   Serial.println(F("2. Fan On"));
-  Serial.println(F("3. Speed Increase"));
-  Serial.println(F("4. Speed Decrease"));
+  Serial.println(F("3. Speed +"));
+  Serial.println(F("4. Speed -"));
   Serial.println();
 
-  int commandChoice = readMenuChoice(F("Select command:"), 1, 4);
-  transmitCommand(fanName, commands[commandChoice - 1]);
+  int commandChoice = readMenuChoice(F("Select command:"), 1, fan.commandCount);
+  transmitCommand(fan, fan.commands[commandChoice - 1]);
 }
