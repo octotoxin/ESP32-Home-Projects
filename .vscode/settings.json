@@ -1,3 +1,5 @@
 {
-    "C_Cpp.default.compilerPath": ""
+    "C_Cpp.default.compilerPath": "",
+    "idf.currentSetup": "C:\\esp\\v6.0.3\\esp-idf",
+    "cmake.sourceDirectory": "C:/Users/dhruv/VScode projects/ESP32 Home Projects/C6 matter radio/matter_leg_of_project/sample_project"
 }
